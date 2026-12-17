@@ -1,0 +1,164 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id               Int              @id @default(autoincrement())
+  name             String
+  email            String           @unique
+  password         String
+  phone            String
+  role             String           @default("REQUESTER") // DONOR, REQUESTER, ADMIN
+  isVerified       Boolean          @default(false)
+  status           String           @default("ACTIVE") // ACTIVE, SUSPENDED
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  donorProfile     DonorProfile?
+  bloodRequests    BloodRequest[]   @relation("RequesterBloodRequests")
+  donations        Donation[]       @relation("DonorDonations")
+  requestResponses RequestResponse[] @relation("DonorResponses")
+  notifications    Notification[]
+  adminActivities  AdminActivity[]  @relation("AdminActions")
+
+  @@index([email])
+  @@index([role])
+}
+
+model DonorProfile {
+  id               Int       @id @default(autoincrement())
+  userId           Int       @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodGroup       String    // A+, A-, B+, B-, AB+, AB-, O+, O-
+  city             String
+  state            String?
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  isAvailable      Boolean   @default(true)
+  lastDonationDate DateTime?
+  totalDonations   Int       @default(0)
+  medicalNotes     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([bloodGroup])
+  @@index([city])
+  @@index([isAvailable])
+}
+
+model BloodRequest {
+  id              Int               @id @default(autoincrement())
+  requesterId     Int
+  requester       User              @relation("RequesterBloodRequests", fields: [requesterId], references: [id], onDelete: Cascade)
+  patientName     String
+  bloodGroup      String
+  unitsRequired   Int
+  unitsFulfilled  Int               @default(0)
+  hospitalName    String
+  hospitalAddress String?
+  city            String
+  contactPhone    String
+  requiredDate    DateTime
+  urgency         String            @default("NORMAL") // NORMAL, URGENT, CRITICAL
+  status          String            @default("PENDING") // PENDING, MATCHED, FULFILLED, CANCELLED
+  notes           String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  responses       RequestResponse[]
+  donations       Donation[]
+
+  @@index([bloodGroup])
+  @@index([city])
+  @@index([status])
+  @@index([urgency])
+}
+
+model Donation {
+  id              Int           @id @default(autoincrement())
+  donorId         Int
+  donor           User          @relation("DonorDonations", fields: [donorId], references: [id], onDelete: Cascade)
+  requestId       Int?
+  request         BloodRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  bloodGroup      String
+  units           Int           @default(1)
+  donationDate    DateTime      @default(now())
+  hospitalName    String
+  status          String        @default("COMPLETED") // SCHEDULED, COMPLETED, CANCELLED
+  verifiedByAdmin Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([donorId])
+  @@index([status])
+}
+
+model RequestResponse {
+  id                         Int          @id @default(autoincrement())
+  requestId                  Int
+  request                    BloodRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  donorId                    Int
+  donor                      User         @relation("DonorResponses", fields: [donorId], references: [id], onDelete: Cascade)
+  status                     String       @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  donorConsentToShareContact Boolean      @default(false)
+  message                    String?
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+
+  @@unique([requestId, donorId])
+  @@index([requestId])
+  @@index([donorId])
+  @@index([status])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("INFO") // REQUEST, ACCEPTANCE, REJECTION, SYSTEM
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model Hospital {
+  id         Int      @id @default(autoincrement())
+  name       String
+  city       String
+  address    String
+  phone      String
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([city])
+  @@index([isVerified])
+}
+
+model AdminActivity {
+  id         Int      @id @default(autoincrement())
+  adminId    Int
+  admin      User     @relation("AdminActions", fields: [adminId], references: [id], onDelete: Cascade)
+  action     String
+  targetType String?
+  targetId   Int?
+  details    String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([adminId])
+  @@index([action])
+}
+
